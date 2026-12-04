@@ -322,6 +322,7 @@
   .linkstatus .err li { margin: 3px 0; }
   .linkstatus .err .btn { margin-top: 4px; }
   body.pen-mode .page canvas.ann { touch-action: pan-x pan-y pinch-zoom; }
+  .page:not(.tool-select) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .file-chip .sl { color: var(--muted); }
   .hint { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.8; }
   body.dragging #viewer { outline: 3px dashed var(--accent); outline-offset: -10px; }
@@ -2180,6 +2181,15 @@ let penMode = false;
 window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen' && !penMode) { penMode = true; document.body.classList.add('pen-mode'); } }, true);
 const DRAG_TOOLS = ['pen', 'marker', 'shape', 'eraser', 'highlight', 'underline', 'strike'];
 const fingerShouldScroll = (e) => penMode && e.pointerType === 'touch' && DRAG_TOOLS.includes(tool);
+// In pencil mode the drawing layer allows native panning so fingers scroll; Safari applies that to the
+// Pencil too and would scroll (and cancel the stroke). Stop the browser's default for stylus touches only.
+const stopStylusScroll = (e) => {
+  if (!e.target.closest || !e.target.closest('.page')) return;
+  if (!DRAG_TOOLS.includes(tool) && !['note', 'text', 'stamp', 'sign'].includes(tool)) return;
+  for (const t of e.changedTouches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
+};
+document.addEventListener('touchstart', stopStylusScroll, { passive: false });
+document.addEventListener('touchmove', stopStylusScroll, { passive: false });
 
 // ============ Site tour ============
 const TOURS = {
