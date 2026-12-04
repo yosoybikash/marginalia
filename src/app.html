@@ -309,6 +309,19 @@
   .txt { width: 100%; font-size: 15px; padding: 9px 12px; margin-top: 8px; }
   .dialog .actions .spacer { flex: 1; }
   .file-chip .dcat { color: var(--muted); }
+  .linkrow { display: flex; gap: 6px; align-items: center; }
+  .linkrow .txt { margin-top: 0; flex: 1; min-width: 0; }
+  .linkstatus { margin-top: 12px; font-size: 13.5px; line-height: 1.55; }
+  .linkstatus:empty { display: none; }
+  .linkstatus .busy { color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .linkstatus .busy::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .linkstatus .err { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .linkstatus .err .eh { display: block; margin-bottom: 4px; font-weight: 700; }
+  .linkstatus .err ol { margin: 6px 0 8px 18px; padding: 0; }
+  .linkstatus .err li { margin: 3px 0; }
+  .linkstatus .err .btn { margin-top: 4px; }
+  body.pen-mode .page canvas.ann { touch-action: pan-x pan-y pinch-zoom; }
   .file-chip .sl { color: var(--muted); }
   .hint { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.8; }
   body.dragging #viewer { outline: 3px dashed var(--accent); outline-offset: -10px; }
@@ -336,6 +349,7 @@
     <button class="btn libbtn" id="libBtn" title="Go to your library (all your PDFs)">📚 My Library</button>
     <div class="file-chip" id="fileChip"><span class="dcat" id="docCat"></span><span class="sl">›</span><span id="filename"></span><button id="closeDoc" title="Close and return to the library">✕</button></div>
     <label class="btn" title="Add PDFs to your library (Ctrl+O)">＋ Add PDF<input type="file" id="fileInput" accept="application/pdf,.pdf" multiple></label>
+    <button class="btn" id="linkBtn" title="Open a PDF from a web link">🔗 Paste link</button>
     <div class="spacer"></div>
     <span id="status"></span>
     <div class="menu needs-doc" id="exportMenu">
@@ -423,6 +437,7 @@
               <option value="added">Recently added</option>
               <option value="name">Name A–Z</option>
             </select>
+            <button class="btn" id="linkBtn2" title="Open a PDF from a web link">🔗 From a link</button>
             <button class="btn primary" id="uploadBtn">＋ Upload PDFs</button>
           </div>
           <div id="libNone" class="lib-none" style="display:none"></div>
@@ -452,6 +467,22 @@
   <button class="dk" id="dockUndo" title="Undo (Ctrl+Z)">↶</button>
 </div>
 
+<div class="modal" id="linkModal">
+  <div class="dialog" style="max-width:540px">
+    <h2>Open a PDF from a link</h2>
+    <p>Paste a link to a PDF. It's downloaded into your library so you can highlight and scribble on it.</p>
+    <div class="linkrow">
+      <input id="linkInput" type="url" class="txt" placeholder="https://example.com/report.pdf" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn" id="linkPaste" title="Paste from clipboard">📋 Paste</button>
+    </div>
+    <div id="linkStatus" class="linkstatus"></div>
+    <div class="actions">
+      <button class="btn" id="linkCancel">Cancel</button>
+      <div class="spacer"></div>
+      <button class="btn primary" id="linkGo">Get PDF</button>
+    </div>
+  </div>
+</div>
 <div class="modal" id="addModal">
   <div class="dialog" style="max-width:520px">
     <h2 id="addTitle">Add to your library</h2>
@@ -930,6 +961,7 @@ function addFiles(files, { openAfter = false } = {}) {
       const existing = lib.files.find(f => f.key === key);
       if (existing) { dup++; if (existing.category !== cat && cat) { existing.category = cat; await idb.put('files', stripTemp(existing)); } continue; }
       const rec = { key, name: file.name, size: file.size, added: Date.now(), opened: 0, category: cat, pagesN: 0 };
+      if (file._src) rec.src = file._src;
       try {
         await idb.put('blobs', { key, bytes });
         await makeThumb(rec, bytes);      // also saves the record
@@ -1304,6 +1336,7 @@ function attachPointer(p) {
   let live = null, start = null, erased = false;
   c.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (fingerShouldScroll(e)) return;
     const pt = ptFromEvent(p, e);
     if (tool === 'note') { e.preventDefault(); addNote(p, pt); return; }
     if (tool === 'text') { e.preventDefault(); addText(p, pt); return; }
@@ -1485,6 +1518,7 @@ function attachMarkup(p) {
   let st = null;
   c.addEventListener('pointerdown', async (e) => {
     if (!isMarkupTool() || (e.button !== 0 && e.pointerType === 'mouse')) return;
+    if (fingerShouldScroll(e)) return;
     e.preventDefault(); c.setPointerCapture(e.pointerId);
     const pt = ptFromEvent(p, e);
     st = { pt, end: pt, style: tool, color: color[tool], g: null, caret: -1 };
@@ -2025,11 +2059,134 @@ async function exportPdf() {
 $('exportPdf').onclick = exportPdf;
 
 
+
+// ============ Open a PDF from a web link ============
+// If a relay is configured, links from sites that block cross-site downloads are fetched through it.
+const RELAY_URL = '';
+function normalizeLink(raw) {
+  let u = (raw || '').trim().replace(/^<|>$/g, '');
+  const m = u.match(/https?:\/\/\S+/i); if (m) u = m[0];
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  let url; try { url = new URL(u); } catch (_) { return null; }
+  if (url.protocol === 'http:' && location.protocol === 'https:') url.protocol = 'https:';        // the site is https; browsers block http downloads
+  const h = url.hostname.replace(/^www\./, '');
+  if (h === 'arxiv.org' && /^\/abs\//.test(url.pathname)) url.pathname = url.pathname.replace('/abs/', '/pdf/');
+  if (h === 'dropbox.com' || h.endsWith('.dropbox.com')) url.searchParams.set('dl', '1');
+  const gd = h === 'drive.google.com' && (url.pathname.match(/\/file\/d\/([^/]+)/) || [])[1];
+  if (gd) return 'https://drive.google.com/uc?export=download&id=' + gd;
+  return url.toString();
+}
+function nameFromUrl(u) {
+  try {
+    const url = new URL(u);
+    let n = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '');
+    if (url.hostname.endsWith('arxiv.org') && n && !/\.pdf$/i.test(n)) n = 'arXiv ' + n;
+    n = n.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    if (!n) n = url.hostname.replace(/^www\./, '');
+    return /\.pdf$/i.test(n) ? n : n + '.pdf';
+  } catch (_) { return 'Linked PDF.pdf'; }
+}
+async function readWithProgress(res, onProgress) {
+  const total = +res.headers.get('content-length') || 0;
+  if (!res.body || !res.body.getReader) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader(), chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onProgress(got, total); }
+  const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+const isPdfBytes = (b) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;  // %PDF
+async function fetchPdf(url, onProgress) {
+  const tryFetch = async (u) => {
+    const res = await fetch(u, { mode: 'cors', credentials: 'omit', redirect: 'follow' });
+    if (!res.ok) { const e = new Error('http'); e.status = res.status; throw e; }
+    let name = null;
+    const cd = res.headers.get('content-disposition'); const mm = cd && cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    if (mm) { try { name = decodeURIComponent(mm[1]); } catch (_) { name = mm[1]; } }
+    const bytes = await readWithProgress(res, onProgress);
+    let start = 0; while (start < Math.min(bytes.length, 1024) && bytes[start] !== 0x25) start++;   // tolerate a few junk bytes before %PDF
+    if (!isPdfBytes(bytes.subarray(start))) { const e = new Error('notpdf'); throw e; }
+    return { bytes: start ? bytes.slice(start) : bytes, name };
+  };
+  try { return await tryFetch(url); }
+  catch (e) {
+    if (e.message === 'notpdf' || e.status) throw e;
+    if (!RELAY_URL) { const b = new Error('blocked'); throw b; }
+    return await tryFetch(RELAY_URL + (RELAY_URL.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(url));
+  }
+}
+function openLinkModal(prefill = '') {
+  const m = $('linkModal');
+  $('linkInput').value = prefill; $('linkStatus').innerHTML = ''; $('linkGo').disabled = false;
+  openModal(m, null);
+  setTimeout(() => { $('linkInput').focus(); if (prefill) getFromLink(); }, 50);
+}
+$('linkBtn').onclick = () => openLinkModal();
+$('linkBtn2').onclick = () => openLinkModal();
+$('linkCancel').onclick = () => $('linkModal').classList.remove('open');
+$('linkPaste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); if (t) { $('linkInput').value = t.trim(); getFromLink(); } }
+  catch (_) { $('linkInput').focus(); toast('Long-press the box and tap Paste'); }
+};
+$('linkGo').onclick = () => getFromLink();
+$('linkInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); getFromLink(); } });
+let linkBusy = false;
+async function getFromLink() {
+  if (linkBusy) return;
+  const st = $('linkStatus');
+  const url = normalizeLink($('linkInput').value);
+  if (!url) { st.innerHTML = '<div class="err"><strong class="eh">That doesn\'t look like a web link.</strong>Copy the full address, starting with https://, and paste it here.</div>'; return; }
+  linkBusy = true; $('linkGo').disabled = true;
+  st.innerHTML = '<div class="busy">Downloading…</div>';
+  try {
+    const { bytes, name } = await fetchPdf(url, (got, total) => {
+      st.innerHTML = `<div class="busy">Downloading… ${fmtSize(got)}${total ? ' of ' + fmtSize(total) : ''}</div>`;
+    });
+    const file = new File([bytes], name && /\.pdf$/i.test(name) ? name : nameFromUrl(url), { type: 'application/pdf' });
+    file._src = url;
+    $('linkModal').classList.remove('open');
+    await loadLibrary();
+    const key = `pdfannot:${file.name}:${file.size}`;
+    if (lib.files.some(f => f.key === key)) { toast('Already in your library. Opening it.'); openFromLibrary(key); }
+    else addFiles([file], { openAfter: true });
+  } catch (e) {
+    const safe = esc(url);
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const steps = ios
+      ? '<ol><li>Tap <b>Open the link</b> below. The PDF opens in a new tab.</li><li>Tap the Share button <b>⎋</b>, then <b>Save to Files</b>.</li><li>Come back here, tap <b>＋ Upload PDFs</b> and pick it from Files.</li></ol>'
+      : '<ol><li>Click <b>Open the link</b> below and download the PDF.</li><li>Drag the downloaded file onto this window (or use <b>＋ Upload PDFs</b>).</li></ol>';
+    let msg;
+    if (e.message === 'notpdf') msg = `<strong class="eh">That link opens a web page, not a PDF.</strong>Open it, find the PDF version or download button, and copy that link instead.`;
+    else if (e.status === 404) msg = `<strong class="eh">That PDF couldn't be found (error 404).</strong>The link may be old or mistyped.`;
+    else if (e.status === 401 || e.status === 403) msg = `<strong class="eh">That website needs you to be signed in, or doesn't allow downloads from other sites.</strong>You can still get it in two quick steps:${steps}`;
+    else if (e.status) msg = `<strong class="eh">The website answered with an error (${e.status}).</strong>Try again later, or save it yourself:${steps}`;
+    else msg = `<strong class="eh">This website doesn't let other sites download its PDFs directly.</strong>You can still get it in a few quick steps:${steps}`;
+    st.innerHTML = `<div class="err">${msg}<a class="btn" href="${safe}" target="_blank" rel="noopener noreferrer">↗ Open the link</a></div>`;
+  } finally { linkBusy = false; $('linkGo').disabled = false; }
+}
+// Pasting a link anywhere (outside a text box) opens it; ?pdf=<link> in the address does too.
+window.addEventListener('paste', (e) => {
+  if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+  if (document.querySelector('.modal.open')) return;
+  const t = (e.clipboardData?.getData('text') || '').trim();
+  if (/^(https?:\/\/\S+|[\w-]+(\.[\w-]+)+\/\S+)$/i.test(t) && !e.clipboardData.files.length) { e.preventDefault(); openLinkModal(t); }
+});
+(() => {
+  const q = new URLSearchParams(location.search).get('pdf');
+  if (q) { history.replaceState(null, '', location.pathname); setTimeout(() => openLinkModal(q), 300); }
+})();
+
+// ============ Apple Pencil: once a pen is used, fingers scroll and the pencil draws ============
+let penMode = false;
+window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen' && !penMode) { penMode = true; document.body.classList.add('pen-mode'); } }, true);
+const DRAG_TOOLS = ['pen', 'marker', 'shape', 'eraser', 'highlight', 'underline', 'strike'];
+const fingerShouldScroll = (e) => penMode && e.pointerType === 'touch' && DRAG_TOOLS.includes(tool);
+
 // ============ Site tour ============
 const TOURS = {
   home: [
     { title: 'Welcome to Marginalia ✒︎', text: 'A cosy place to keep your PDFs and write all over them: highlights, notes in the margin, and more. This quick tour takes about a minute.' },
     { sel: '#uploadBtn', title: 'Add your PDFs', text: 'Upload one PDF or many, or simply drop them anywhere on this window. You\'ll be asked which category to put them in.' },
+    { sel: '#linkBtn2', title: 'Or paste a link', text: 'Found a PDF online? Copy its link and paste it here (or anywhere on the page). Marginalia downloads it into your library, ready to scribble on. Great on an iPad.' },
     { sel: '.lib-side .lib-h2', title: 'Organise with categories', text: 'Create categories like “Economic Development”. Drag a PDF card onto a category to move it, and hover over a category to rename or delete it.' },
     { sel: '#libSearch', title: 'Find anything', text: 'Search by file name, category, or even the words in your notes and highlights.' },
     { sel: '.lib-foot-btns', title: 'Your files stay on this computer', text: 'PDFs are saved in this browser, so they\'re still here after a restart. Use Back up now and then, and Restore to move your library to another browser or computer.' },
