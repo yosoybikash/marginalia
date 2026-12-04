@@ -321,7 +321,14 @@
   .linkstatus .err ol { margin: 6px 0 8px 18px; padding: 0; }
   .linkstatus .err li { margin: 3px 0; }
   .linkstatus .err .btn { margin-top: 4px; }
-  body.pen-mode .page canvas.ann { touch-action: pan-x pan-y pinch-zoom; }
+  body.pen-mode:not(.locked) .page canvas.ann { touch-action: pan-x pan-y pinch-zoom; }
+  /* Page lock (touch devices): the browser never scrolls or zooms the PDF while drawing; fingers pan / pinch via script */
+  body.locked, body.locked #viewer, body.locked .page, body.locked .page canvas.ann { touch-action: none; overscroll-behavior: none; }
+  body.locked #viewer { overflow: hidden; }
+  html:has(body.locked) { touch-action: none; overscroll-behavior: none; }
+  #dock #dockLock { display: none; }
+  body.touch #dock #dockLock { display: flex; }
+  #dock #dockLock.on { background: var(--accent-soft, var(--hover)); }
   .page:not(.tool-select) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .file-chip .sl { color: var(--muted); }
   .hint { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.8; }
@@ -463,7 +470,9 @@
   <span id="dockColors" style="display:flex;gap:4px"></span>
   <span class="dsep"></span>
   <button class="dk" data-tool="note" title="Margin note (N)">🗒 Note</button>
+  <button class="dk" data-tool="pen" title="Pen / scribble (P)">✏️ Pen</button>
   <span class="dsep"></span>
+  <button class="dk" id="dockLock" title="Lock the page while you write: the Pencil draws, one finger moves the page, two fingers pinch to zoom">🔒</button>
   <button class="dk" data-tool="select" title="Select / scroll (V)">🖐</button>
   <button class="dk" id="dockUndo" title="Undo (Ctrl+Z)">↶</button>
 </div>
@@ -640,6 +649,7 @@ function setTool(t) {
   document.querySelectorAll('button[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
   buildDock();
   pages.forEach(p => { p.pageEl.className = 'page tool-' + t; });
+  if (typeof updateLock === 'function') updateLock();
   if (!['select', 'highlight', 'underline', 'strike'].includes(t)) window.getSelection()?.removeAllRanges();
   buildOpts();
 }
@@ -2184,12 +2194,65 @@ const fingerShouldScroll = (e) => penMode && e.pointerType === 'touch' && DRAG_T
 // In pencil mode the drawing layer allows native panning so fingers scroll; Safari applies that to the
 // Pencil too and would scroll (and cancel the stroke). Stop the browser's default for stylus touches only.
 const stopStylusScroll = (e) => {
-  if (!e.target.closest || !e.target.closest('.page')) return;
+  if (!e.target.closest) return;
+  if (document.body.classList.contains('locked') && e.target.closest('#viewer') && !e.target.closest('textarea, input')) { e.preventDefault(); return; }
+  if (!e.target.closest('.page')) return;
   if (!DRAG_TOOLS.includes(tool) && !['note', 'text', 'stamp', 'sign'].includes(tool)) return;
   for (const t of e.changedTouches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
 };
 document.addEventListener('touchstart', stopStylusScroll, { passive: false });
 document.addEventListener('touchmove', stopStylusScroll, { passive: false });
+
+// ---- Page lock: on touch devices, keep the PDF still while drawing ----
+const IS_TOUCH = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+if (IS_TOUCH) document.body.classList.add('touch');
+let lockPref = localStorage.getItem('pdfannot:lock') !== '0';
+function updateLock() {
+  const on = IS_TOUCH && lockPref && tool !== 'select';
+  document.body.classList.toggle('locked', on);
+  const b = $('dockLock'); if (b) { b.classList.toggle('on', lockPref); b.textContent = lockPref ? '🔒' : '🔓'; }
+}
+$('dockLock').onclick = () => {
+  lockPref = !lockPref; try { localStorage.setItem('pdfannot:lock', lockPref ? '1' : '0'); } catch (_) {}
+  updateLock(); toast(lockPref ? 'Page locked: the Pencil draws, one finger moves the page, two fingers zoom' : 'Page unlocked: the page scrolls normally');
+};
+updateLock();
+// While locked, the browser must not scroll or zoom for any touch in the viewer (stylus or finger).
+const lockedTouch = (e) => { if (document.body.classList.contains('locked') && e.target.closest && e.target.closest('#viewer') && !e.target.closest('textarea, input, [contenteditable]')) e.preventDefault(); };
+document.addEventListener('touchmove', lockedTouch, { passive: false });
+document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('locked')) e.preventDefault(); });
+viewer.addEventListener('wheel', (e) => { if (document.body.classList.contains('locked') && !e.ctrlKey) { viewer.scrollLeft += e.deltaX; viewer.scrollTop += e.deltaY; } }, { passive: true });
+// Finger panning and pinch-zoom done by hand when locked.
+const fingers = new Map(); let pinch = null;
+const fingerPans = () => penMode || fingers.size >= 2 || !DRAG_TOOLS.includes(tool);
+viewer.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || !document.body.classList.contains('locked')) return;
+  if (e.target.closest('textarea, input, button, .note, .tbox')) return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: scale, ratio: 1 }; }
+}, true);
+window.addEventListener('pointermove', (e) => {
+  const prev = fingers.get(e.pointerId); if (!prev) return;
+  const cur = [e.clientX, e.clientY];
+  if (fingers.size === 1 && fingerPans()) { viewer.scrollLeft -= cur[0] - prev[0]; viewer.scrollTop -= cur[1] - prev[1]; }
+  fingers.set(e.pointerId, cur);
+  if (fingers.size === 2 && pinch) {
+    const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], pm = pinch.mid || mid;
+    viewer.scrollLeft -= mid[0] - pm[0]; viewer.scrollTop -= mid[1] - pm[1]; pinch.mid = mid;
+    pinch.ratio = d / Math.max(1, pinch.d);
+    const pg = document.getElementById('pages'); if (pg) { pg.style.transformOrigin = `${mid[0] - pg.getBoundingClientRect().left}px ${mid[1] - pg.getBoundingClientRect().top}px`; pg.style.transform = `scale(${pinch.ratio})`; }
+  }
+}, true);
+const fingerUp = (e) => {
+  if (!fingers.delete(e.pointerId)) return;
+  if (pinch && fingers.size < 2) {
+    const pg = document.getElementById('pages'); if (pg) { pg.style.transform = ''; pg.style.transformOrigin = ''; }
+    if (Math.abs(pinch.ratio - 1) > 0.04) setScale(pinch.s * pinch.ratio);
+    pinch = null; fingers.clear();
+  }
+};
+window.addEventListener('pointerup', fingerUp, true); window.addEventListener('pointercancel', fingerUp, true);
 
 // ============ Site tour ============
 const TOURS = {
