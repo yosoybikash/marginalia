@@ -205,6 +205,15 @@
   .page canvas.ann { mix-blend-mode: multiply; touch-action: none; z-index: 1; }
   .page .pnum { position: absolute; left: -32px; top: 2px; font-size: 11px; color: var(--muted); }
   .margin { position: relative; width: var(--margin-w); background: var(--margin-bg); border-left: 1px dashed var(--margin-line); box-shadow: var(--shadow); border-radius: 0 2px 2px 0; }
+  .margin.off { display: none; }
+  .mseg { display: flex; gap: 6px; padding: 4px 10px 8px; }
+  .settings .mseg button { flex: 1; justify-content: center; padding: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .settings .mseg button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .margin .mcanvas { position: absolute; left: 0; top: 0; z-index: 0; touch-action: none; }
+  .margin .note { z-index: 1; }
+  .page { z-index: 1; }
+  body.pen-mode:not(.locked) .margin .mcanvas { touch-action: pan-x pan-y pinch-zoom; }
+  body.locked .margin .mcanvas { touch-action: none; }
   .margin::before { content: "Notes"; position: absolute; top: 5px; right: 10px; font-family: var(--serif); font-style: italic; font-size: 12px; color: var(--margin-line); }
 
   /* text layer (from pdf.js, trimmed) */
@@ -402,6 +411,7 @@
     <span id="zoomLbl">100%</span>
     <button class="btn icon" id="zoomIn" title="Zoom in (Ctrl+=)">+</button>
     <button class="btn" id="fit" title="Fit to width (0)">Fit</button>
+    <button class="btn" id="marginBtn" title="Notes margin width: off, 20% or 30% of the page. You can write notes and scribble in it.">📝 30%</button>
   </div>
 </header>
 <main>
@@ -548,6 +558,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([document.
 
 // ============ Config ============
 const MARGIN_PT = 200;
+const MARGIN_OPTS = [0, 20, 30];
+const IS_TOUCH_DEV = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+let marginPct = (() => { const v = parseInt(localStorage.getItem('pdfannot:margin'), 10); return MARGIN_OPTS.includes(v) ? v : (IS_TOUCH_DEV ? 20 : 30); })();
 const HL = ['#ffd84d', '#9be07a', '#7cc8f0', '#f59ac4', '#ffad5c'];
 const INK = ['#2b2420', '#c0392b', '#2763b8', '#2f7d4a', '#7b3fa0'];
 const COLOR_NAMES = { '#ffd84d': 'yellow', '#9be07a': 'green', '#7cc8f0': 'blue', '#f59ac4': 'pink', '#ffad5c': 'orange',
@@ -625,6 +638,11 @@ $('settingsBtn').onclick = (e) => {
   });
   const markTick = () => { const cur = localStorage.getItem('pdfannot:theme') || 'cream'; themeBtns.forEach(b => b.querySelector('.tick').textContent = b.dataset.tid === cur ? '✓' : ''); };
   markTick();
+  m.appendChild(document.createElement('hr'));
+  head('Notes margin');
+  const mrow = document.createElement('div'); mrow.className = 'mseg';
+  MARGIN_OPTS.forEach(v => { const b = document.createElement('button'); b.textContent = v ? v + '%' : 'Off'; b.className = v === marginPct ? 'on' : ''; b.onclick = () => { setMargin(v); mrow.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; mrow.appendChild(b); });
+  m.appendChild(mrow);
   m.appendChild(document.createElement('hr'));
   head('Help');
   item('<span class="mi">🧭</span><span class="tn">Take the tour</span>', () => { m.remove(); resetPreview(); startTour(document.body.classList.contains('home') ? 'home' : 'doc'); });
@@ -1104,6 +1122,7 @@ async function openBytes(buf, name, key, category = null) {
   ann.items.forEach(it => { if (it.type === 'highlight') { it.type = 'markup'; it.style = 'highlight'; it.rects = [{ x: it.x, y: it.y, w: it.w, h: it.h }]; it.text = ''; } });
   nextId = ann.items.reduce((m, it) => Math.max(m, it.id || 0), 0) + 1;
   searchIndex = null; clearSearch(); $('searchInput').value = '';
+  if (window.innerWidth < 1200) document.body.classList.add('no-side');   // tablets: give the PDF the room; ☰ brings the sidebar back
   await buildPages();
   setTool(tool); updateUndoButtons(); renderMarks(); buildThumbs();
   setTimeout(() => maybeTour('doc'), 700);
@@ -1130,10 +1149,11 @@ async function buildPages() {
     const pnum = document.createElement('div'); pnum.className = 'pnum'; pnum.textContent = i;
     pageEl.append(pdfCanvas, annCanvas, pnum);
     const margin = document.createElement('div'); margin.className = 'margin';
+    const mcanvas = document.createElement('canvas'); mcanvas.className = 'mcanvas'; margin.appendChild(mcanvas);
     row.append(pageEl, margin); pagesEl.appendChild(row);
-    const p = { num: i, pg, w: vp.width, h: vp.height, row, pageEl, pdfCanvas, annCanvas, margin, renderedScale: 0, rendering: null, textLayer: null };
+    const p = { num: i, pg, w: vp.width, h: vp.height, row, pageEl, pdfCanvas, annCanvas, margin, mcanvas, renderedScale: 0, rendering: null, textLayer: null };
     pages.push(p);
-    attachPointer(p); attachMarkup(p);
+    attachPointer(p); attachPointer(p, mcanvas); attachMarkup(p);
   }
   fitWidth();
 }
@@ -1147,6 +1167,10 @@ function layout() {
     p.pageEl.style.width = W + 'px'; p.pageEl.style.height = H + 'px';
     p.pageEl.style.setProperty('--scale-factor', scale);
     p.margin.style.height = H + 'px';
+    const MW = Math.round(marginPct / 100 * p.w * scale);
+    p.margin.style.width = MW + 'px'; p.margin.classList.toggle('off', !MW);
+    p.mcanvas.style.width = MW + 'px'; p.mcanvas.style.height = H + 'px';
+    p.mcanvas.width = Math.max(1, Math.round(MW * dpr())); p.mcanvas.height = Math.round(H * dpr());
     for (const c of [p.pdfCanvas, p.annCanvas]) { c.style.width = W + 'px'; c.style.height = H + 'px'; }
     p.annCanvas.width = Math.round(W * dpr()); p.annCanvas.height = Math.round(H * dpr());
     drawAnn(p); renderNotes(p); renderTexts(p); drawSearchHits(p);
@@ -1206,12 +1230,13 @@ function setScale(s, keep = true) {
 function fitWidth() {
   if (!pages.length) return;
   const maxW = Math.max(...pages.map(p => p.w));
-  const marginPx = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--margin-w')) || 260;
-  setScale(Math.max(0.4, Math.min(1.6, (viewer.clientWidth - marginPx - 90) / maxW)));
+  setScale(Math.max(0.4, Math.min(2, (viewer.clientWidth - 70) / (maxW * (1 + marginPct / 100)))));
 }
 $('zoomIn').onclick = () => setScale(scale * 1.2);
 $('zoomOut').onclick = () => setScale(scale / 1.2);
 $('fit').onclick = fitWidth;
+$('marginBtn').onclick = () => setMargin(MARGIN_OPTS[(MARGIN_OPTS.indexOf(marginPct) + 1) % MARGIN_OPTS.length]);
+$('marginBtn').textContent = '📝 ' + (marginPct ? marginPct + '%' : 'Off');
 window.addEventListener('resize', () => { clearTimeout(window._rt); window._rt = setTimeout(queueVisibleRender, 150); });
 viewer.addEventListener('wheel', (e) => {
   if (!(e.ctrlKey || e.metaKey) || !pages.length) return;
@@ -1311,6 +1336,26 @@ function drawAnn(p, live) {
   const list = ann.items.filter(it => it.page === p.num);
   if (live && live.page === p.num) list.push(live);
   for (const it of list) drawItem(ctx, it);
+  if (p.mcanvas && marginPct) {   // the margin is just more page to the right: x > page width
+    const m = p.mcanvas.getContext('2d');
+    m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, p.mcanvas.width, p.mcanvas.height);
+    m.setTransform(k, 0, 0, k, -p.w * k, 0);
+    for (const it of list) if (itemMaxX(it) > p.w) drawItem(m, it);
+  }
+}
+function itemMaxX(it) {
+  if (it.type === 'text') return it.x + 20;
+  if (it.type === 'stamp') return it.x + it.s / 2;
+  if (it.type === 'sig') return it.x + it.w;
+  if (it.type === 'markup' || it.type === 'note') return 0;
+  let mx = 0; for (const pts of polys(it)) for (const q of pts) if (q[0] > mx) mx = q[0];
+  return mx + (strokeW(it) || 0);
+}
+function setMargin(v) {
+  marginPct = v; try { localStorage.setItem('pdfannot:margin', String(v)); } catch (_) {}
+  const b = $('marginBtn'); if (b) b.textContent = '📝 ' + (v ? v + '%' : 'Off');
+  if (pages.length) fitWidth();
+  toast(v ? `Notes margin: ${v}% of the page` : 'Notes margin off: notes show as pins on the page');
 }
 function strokePoly(ctx, pts, smooth) {
   ctx.beginPath();
@@ -1342,14 +1387,13 @@ function drawItem(ctx, it) {
 
 // ============ Pointer handling on the drawing layer ============
 const ptFromEvent = (p, e) => { const r = p.pageEl.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
-function attachPointer(p) {
-  const c = p.annCanvas;
+function attachPointer(p, c = p.annCanvas) {
   let live = null, start = null, erased = false;
   c.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (fingerShouldScroll(e)) return;
     const pt = ptFromEvent(p, e);
-    if (tool === 'note') { e.preventDefault(); addNote(p, pt); return; }
+    if (tool === 'note') { e.preventDefault(); addNote(p, [Math.min(pt[0], p.w - 6), pt[1]]); return; }
     if (tool === 'text') { e.preventDefault(); addText(p, pt); return; }
     if (tool === 'stamp') { e.preventDefault(); commitAdd({ type: 'stamp', page: p.num, kind: stampKind, x: pt[0], y: pt[1], s: size.stamp, color: color.stamp }); drawAnn(p); return; }
     if (tool === 'sign') { e.preventDefault(); placeSignature(p, pt); return; }
@@ -1602,6 +1646,7 @@ function showNotePop(p, mark) {
   setTimeout(() => { b.remove(); document.removeEventListener('pointerdown', off, true); }, 9000);
 }
 function addNote(p, [x, y]) {
+  if (!marginPct) setMargin(20);   // typed notes need somewhere to live
   const it = commitAdd({ type: 'note', page: p.num, x, y, text: '' });
   renderNotes(p);
   p.margin.querySelector(`.note[data-id="${it.id}"] textarea`)?.focus();
@@ -1612,7 +1657,7 @@ function noteNumber(it) {
 }
 function renderNotes(p) {
   const focusedId = document.activeElement?.closest?.('.note')?.dataset.id;
-  p.margin.innerHTML = '';
+  p.margin.querySelectorAll('.note').forEach(n => n.remove());
   p.pageEl.querySelectorAll('.pin').forEach(n => n.remove());
   const notes = ann.items.filter(it => it.type === 'note' && it.page === p.num).sort((a, b) => a.y - b.y);
   for (const it of notes) {
@@ -1662,7 +1707,7 @@ function pinDrag(p, pin, it, ta) {
   });
   pin.addEventListener('pointerup', () => {
     if (!drag) return; const d = drag; drag = null;
-    if (d.moved) { undoStack.push(d.snap); redoStack = []; afterChange(false); renderNotes(p); } else ta.focus();
+    if (d.moved) { undoStack.push(d.snap); redoStack = []; afterChange(false); renderNotes(p); } else { if (!marginPct) { setMargin(20); setTimeout(() => p.margin.querySelector(`.note[data-id="${it.id}"] textarea`)?.focus(), 50); } else ta.focus(); }
   });
 }
 function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
@@ -1754,7 +1799,7 @@ function showTab(t) {
   if (t === 'search') setTimeout(() => $('searchInput').focus(), 0);
   if (t === 'pages') renderVisibleThumbs();
 }
-$('sideBtn').onclick = () => { document.body.classList.toggle('no-side'); setTimeout(() => { if (pages.length) queueVisibleRender(); }, 0); };
+$('sideBtn').onclick = () => { document.body.classList.toggle('no-side'); setTimeout(() => { if (pages.length) { if (window.innerWidth < 1200) fitWidth(); queueVisibleRender(); } }, 0); };
 
 // ---- Thumbnails ----
 const THUMB_W = 150;
@@ -2006,6 +2051,14 @@ async function exportPdf() {
         for (let i = 1; i < m.length; i++) d += ` L ${m[i][0]} ${-m[i][1]}`;
         page.drawSvgPath(d, { x: 0, y: 0, borderColor: hexToRgb(col), borderWidth: width, borderOpacity: opacity, borderLineCap: 1, blendMode: opacity < 1 ? BlendMode.Multiply : undefined });
       };
+      const notesHere = items.some(it => it.type === 'note'), marginInk = items.some(it => itemMaxX(it) > p.w);
+      if (rot === 0 && (notesHere || marginInk)) {
+        const mb = page.getMediaBox();
+        page.setMediaBox(mb.x, mb.y, Math.max(mb.x + mb.width, box.x + box.width + MARGIN_PT) - mb.x, mb.height);
+        page.setCropBox(box.x, box.y, box.width + MARGIN_PT, box.height);
+        page.drawRectangle({ x: box.x + box.width, y: box.y, width: MARGIN_PT, height: box.height, color: rgb(0.984, 0.949, 0.875) });
+        page.drawLine({ start: { x: box.x + box.width, y: box.y }, end: { x: box.x + box.width, y: box.y + box.height }, thickness: 0.5, color: rgb(0.89, 0.81, 0.65), dashArray: [3, 3] });
+      }
       for (const it of items) {
         if (it.type === 'markup') {
           for (const r of it.rects) {
@@ -2028,13 +2081,6 @@ async function exportPdf() {
       }
       const notes = items.filter(it => it.type === 'note').sort((a, b) => a.y - b.y);
       if (notes.length) {
-        if (rot === 0) {
-          const mb = page.getMediaBox();
-          page.setMediaBox(mb.x, mb.y, Math.max(mb.x + mb.width, box.x + box.width + MARGIN_PT) - mb.x, mb.height);
-          page.setCropBox(box.x, box.y, box.width + MARGIN_PT, box.height);
-          page.drawRectangle({ x: box.x + box.width, y: box.y, width: MARGIN_PT, height: box.height, color: rgb(0.984, 0.949, 0.875) });
-          page.drawLine({ start: { x: box.x + box.width, y: box.y }, end: { x: box.x + box.width, y: box.y + box.height }, thickness: 0.5, color: rgb(0.89, 0.81, 0.65), dashArray: [3, 3] });
-        }
         const mx0 = box.x + box.width + 10, maxW = MARGIN_PT - 20;
         let cursor = 14;
         for (const it of notes) {
@@ -2196,7 +2242,7 @@ const fingerShouldScroll = (e) => penMode && e.pointerType === 'touch' && DRAG_T
 const stopStylusScroll = (e) => {
   if (!e.target.closest) return;
   if (document.body.classList.contains('locked') && e.target.closest('#pages') && !e.target.closest('textarea, input, button')) { e.preventDefault(); return; }
-  if (!e.target.closest('.page')) return;
+  if (!e.target.closest('.page, .margin')) return;
   if (!DRAG_TOOLS.includes(tool) && !['note', 'text', 'stamp', 'sign'].includes(tool)) return;
   for (const t of e.changedTouches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
 };
