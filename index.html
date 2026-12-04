@@ -1155,7 +1155,7 @@ async function openBytes(buf, name, key, category = null) {
   pdfDoc = doc; pdfBytes = buf.slice(); fileName = name; docKey = key; docCat = category;
   $('filename').textContent = name; $('filename').title = name; $('fileChip').style.display = 'flex';
   $('docCat').textContent = catName(category);
-  document.body.classList.remove('home');
+  document.body.classList.remove('home'); if (typeof updateLock === 'function') updateLock();
   document.title = name + ' · Marginalia';
   undoStack = []; redoStack = []; ann = { items: [] };
   try { const saved = JSON.parse(localStorage.getItem(docKey) || 'null'); if (saved && Array.isArray(saved.items)) ann.items = saved.items; } catch (_) {}
@@ -1172,7 +1172,7 @@ function closeDoc() {
   if (pdfDoc) pdfDoc.destroy();
   pdfDoc = null; pages = []; pagesEl.innerHTML = ''; $('thumbs').innerHTML = ''; docKey = null;
   if (docCat) libView = docCat;
-  $('fileChip').style.display = 'none'; document.body.classList.add('home'); document.title = 'Marginalia: PDF Library & Annotator';
+  $('fileChip').style.display = 'none'; document.body.classList.add('home'); if (typeof updateLock === 'function') updateLock(); document.title = 'Marginalia: PDF Library & Annotator';
   setStatus(''); renderLibrary();
 }
 
@@ -2253,7 +2253,7 @@ const fingerShouldScroll = (e) => penMode && e.pointerType === 'touch' && DRAG_T
 // Pencil too and would scroll (and cancel the stroke). Stop the browser's default for stylus touches only.
 const stopStylusScroll = (e) => {
   if (!e.target.closest) return;
-  if (document.body.classList.contains('locked') && e.target.closest('#viewer') && !e.target.closest('textarea, input')) { e.preventDefault(); return; }
+  if (document.body.classList.contains('locked') && e.target.closest('#pages') && !e.target.closest('textarea, input, button')) { e.preventDefault(); return; }
   if (!e.target.closest('.page')) return;
   if (!DRAG_TOOLS.includes(tool) && !['note', 'text', 'stamp', 'sign'].includes(tool)) return;
   for (const t of e.changedTouches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
@@ -2266,7 +2266,8 @@ const IS_TOUCH = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 if (IS_TOUCH) document.body.classList.add('touch');
 let lockPref = localStorage.getItem('pdfannot:lock') !== '0';
 function updateLock() {
-  const on = IS_TOUCH && lockPref && tool !== 'select';
+  try { lockPref; } catch (_) { return; }   // called before setup finished
+  const on = IS_TOUCH && lockPref && tool !== 'select' && !document.body.classList.contains('home') && pages.length > 0;
   document.body.classList.toggle('locked', on);
   const b = $('dockLock'); if (b) { b.classList.toggle('on', lockPref); b.textContent = lockPref ? '🔒' : '🔓'; }
 }
@@ -2276,7 +2277,7 @@ $('dockLock').onclick = () => {
 };
 updateLock();
 // While locked, the browser must not scroll or zoom for any touch in the viewer (stylus or finger).
-const lockedTouch = (e) => { if (document.body.classList.contains('locked') && e.target.closest && e.target.closest('#viewer') && !e.target.closest('textarea, input, [contenteditable]')) e.preventDefault(); };
+const lockedTouch = (e) => { if (document.body.classList.contains('locked') && e.target.closest && e.target.closest('#pages') && !e.target.closest('textarea, input, [contenteditable]')) e.preventDefault(); };
 document.addEventListener('touchmove', lockedTouch, { passive: false });
 document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('locked')) e.preventDefault(); });
 viewer.addEventListener('wheel', (e) => { if (document.body.classList.contains('locked') && !e.ctrlKey) { viewer.scrollLeft += e.deltaX; viewer.scrollTop += e.deltaY; } }, { passive: true });
