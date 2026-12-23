@@ -241,6 +241,40 @@
   .pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50% 50% 50% 0; background: #f2b632; color: #4a3200; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer; z-index: 4; transform: rotate(-45deg); user-select: none; }
   .pin span { transform: rotate(45deg); }
   .pin.hl { background: var(--accent); color: #fff; }
+  /* Fillable PDF form fields */
+  .formLayer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .formLayer .ff { position: absolute; box-sizing: border-box; pointer-events: auto; margin: 0; padding: 0 3px; border: 1px solid rgba(39,99,184,.35); border-radius: 2px; background: rgba(39,99,184,.07); color: #14213d; font-family: Helvetica, Arial, sans-serif; outline: none; }
+  .formLayer textarea.ff { resize: none; line-height: 1.15; padding-top: 2px; }
+  .formLayer .ff:hover { background: rgba(39,99,184,.13); }
+  .formLayer .ff:focus { border-color: #2763b8; background: rgba(255,255,255,.9); box-shadow: 0 0 0 2px rgba(39,99,184,.25); }
+  .formLayer input[type=checkbox].ff, .formLayer input[type=radio].ff { padding: 0; accent-color: #2763b8; cursor: pointer; }
+  .formLayer .ff:disabled { background: transparent; border-color: transparent; }
+  .page.tool-pen .ff, .page.tool-marker .ff, .page.tool-shape .ff, .page.tool-eraser .ff { pointer-events: none; }
+  body.hide-fields .formLayer .ff:not(:focus) { border-color: transparent; background: transparent; }
+  /* Fill & Sign bar */
+  #fillRow { flex-wrap: nowrap; }
+  .fill-lbl { flex: none; font-weight: 700; font-size: 12.5px; color: var(--accent); }
+  #fillbar { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding: 8px 2px; margin: -6px 0; scrollbar-width: thin; }
+  #fillbar .sep { flex: none; }
+  #fillbar .swatch, #fillbar .lbl, #fillbar input { flex: none; white-space: nowrap; }
+  .fchip { flex: none; display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .fchip:hover { background: var(--hover); }
+  .fchip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .fchip.ghost { border-style: dashed; font-weight: 500; }
+  .sigthumb { flex: none; position: relative; height: 34px; min-width: 54px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 8px; background: #fffdf8; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .sigthumb.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .sigthumb canvas, .sigthumb img { height: 26px; display: block; }
+  .sigthumb .tag { position: absolute; left: 3px; bottom: -1px; font-size: 8.5px; color: #9a8a76; font-weight: 700; letter-spacing: .03em; }
+  .sigthumb .x { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); font-size: 10px; line-height: 16px; padding: 0; cursor: pointer; display: none; }
+  .sigthumb:hover .x, .sigthumb.active .x { display: block; }
+  .sigtabs { display: flex; gap: 6px; margin: 0 0 10px; }
+  .sigtabs button { flex: 1; }
+  .sigtabs button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  #sigType { width: 100%; box-sizing: border-box; font-size: 18px; margin-bottom: 8px; }
+  #sigPreview { width: 100%; height: 120px; background: #fffdf8; border: 1px solid var(--border); border-radius: 12px; display: block; }
+  .detrows { display: grid; grid-template-columns: 34% 1fr 28px; gap: 6px; align-items: center; max-height: 50vh; overflow: auto; }
+  .detrows input { width: 100%; box-sizing: border-box; }
+  .detrows button { border: 0; background: none; cursor: pointer; font-size: 16px; color: var(--muted, #8a7a66); }
   .tbox { position: absolute; z-index: 4; min-width: 40px; font-family: Helvetica, Arial, sans-serif; line-height: 1.2; white-space: pre; outline: 1px dashed transparent; padding: 1px 2px; background: transparent; border: 0; resize: none; overflow: hidden; }
   .tbox:focus, .tbox:hover { outline-color: var(--accent); }
   .flash { position: absolute; z-index: 5; pointer-events: none; border: 2px solid var(--accent); border-radius: 4px; animation: flash 1.8s ease-out forwards; }
@@ -373,6 +407,7 @@
       <button class="btn primary" id="exportBtn">⬇ Save &amp; export ▾</button>
       <div class="items">
         <button id="exportPdf">📄 <div>Annotated PDF<small>Your marks drawn in, notes in the margin (Ctrl+S)</small></div></button>
+        <button id="exportFlat" style="display:none">🔒 <div>Filled form, locked<small>Form answers and signature made permanent, ready to send</small></div></button>
         <button id="exportMd">📝 <div>Summary as Markdown<small>Every note and highlight, by page</small></div></button>
         <button id="exportCsv">📊 <div>Summary as CSV<small>Opens in Excel or Google Sheets</small></div></button>
         <hr>
@@ -399,7 +434,7 @@
       <button data-tool="shape" title="Boxes, circles, arrows, lines (R)"><span class="ic">⬭</span>Shapes</button>
       <button data-tool="stamp" title="Checkmark, cross and star stamps (K)"><span class="ic">✓</span>Stamp</button>
       <button data-tool="text" title="Type on the page (T)"><span class="ic">𝐓</span>Text</button>
-      <button data-tool="sign" title="Place your signature (G)"><span class="ic">✍️</span>Sign</button>
+      <button data-tool="sign" title="Fill &amp; Sign: fill in forms, add your saved signature, initials, date or details (G)"><span class="ic">✍️</span>Fill &amp; Sign</button>
       <button data-tool="eraser" title="Eraser: click or drag over marks (E)"><span class="ic">⌫</span>Eraser</button>
     </div>
     <div class="sep"></div>
@@ -413,6 +448,7 @@
     <button class="btn" id="fit" title="Fit to width (0)">Fit</button>
     <button class="btn" id="marginBtn" title="Notes margin width: off, 20% or 30% of the page. You can write notes and scribble in it.">📝 30%</button>
   </div>
+  <div class="row needs-doc" id="fillRow" style="display:none"><span class="fill-lbl">Fill &amp; Sign:</span><div id="fillbar"></div></div>
 </header>
 <main>
   <aside id="sidebar">
@@ -526,14 +562,29 @@
 </div>
 <div class="modal" id="sigModal">
   <div class="dialog">
-    <h2>Draw your signature</h2>
-    <p>Sign with your mouse, trackpad or pen. It's saved in this browser so you only do this once.</p>
-    <canvas id="sigPad"></canvas>
+    <h2 id="sigTitle">Add your signature</h2>
+    <p id="sigSub">Draw it with your mouse, trackpad or Apple Pencil, or type it. It's saved in this browser, so next time it's one tap.</p>
+    <div class="sigtabs"><button class="btn on" id="sigTabDraw">✍️ Draw</button><button class="btn" id="sigTabType">⌨️ Type</button></div>
+    <div id="sigDrawBox"><canvas id="sigPad"></canvas></div>
+    <div id="sigTypeBox" style="display:none"><input id="sigType" class="txt" type="text" placeholder="Type your name" autocomplete="name"><canvas id="sigPreview"></canvas></div>
     <div class="actions">
       <button class="btn" id="sigClear">Clear</button>
       <div class="spacer"></div>
       <button class="btn" id="sigCancel">Cancel</button>
-      <button class="btn primary" id="sigSave">Use this signature</button>
+      <button class="btn primary" id="sigSave">Save &amp; use</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="detModal">
+  <div class="dialog" style="max-width:520px">
+    <h2>My details</h2>
+    <p>Save things you type on forms again and again. They stay in this browser only. In Fill &amp; Sign, tap one and then tap the form to drop it in.</p>
+    <div class="detrows" id="detRows"></div>
+    <div class="actions">
+      <button class="btn" id="detAdd">＋ Add a line</button>
+      <div class="spacer"></div>
+      <button class="btn" id="detCancel">Cancel</button>
+      <button class="btn primary" id="detSave">Save</button>
     </div>
   </div>
 </div>
@@ -635,6 +686,7 @@ const TOOLS = {
   text:      { colors: INK, def: INK[0], size: [8, 36, 14] },
   note:      {},
   sign:      { colors: INK, def: INK[2], size: [80, 300, 150] },
+  fill:      { size: [7, 24, 11] },
   eraser:    { size: [4, 30, 10] },
 };
 const LABELS = { markup: 'Highlight', ink: 'Drawing', shape: 'Shape', stamp: 'Stamp', sig: 'Signature', note: 'Note', text: 'Text' };
@@ -720,7 +772,6 @@ $('settingsBtn').onclick = (e) => {
 
 // ============ Toolbar ============
 function setTool(t) {
-  if (t === 'sign' && !getSignature()) { openSigModal(() => setTool('sign')); return; }
   tool = t;
   document.querySelectorAll('button[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
   buildDock();
@@ -731,6 +782,12 @@ function setTool(t) {
 }
 function buildOpts() {
   const box = $('opts'); box.innerHTML = '';
+  $('fillRow').style.display = tool === 'sign' ? '' : 'none';
+  if (tool === 'sign') {
+    const sc = $('fillbar').scrollLeft; $('fillbar').innerHTML = ''; buildFillBar($('fillbar')); $('fillbar').scrollLeft = sc;
+    const h = document.createElement('span'); h.className = 'lbl hint-txt'; h.textContent = formFieldCount ? 'Tap a form box to type in it. Pick an item below, then tap the page to place it.' : 'Pick an item below, then tap the page to place it.'; h.title = h.textContent; box.appendChild(h);
+    return;
+  }
   const cfg = TOOLS[tool];
   const add = (el) => box.appendChild(el);
   const kindBtns = (list, cur, set) => list.forEach(([k, label, title]) => {
@@ -791,7 +848,7 @@ function afterChange(full) {
 function persist() {
   if (!docKey) return;
   try {
-    localStorage.setItem(docKey, JSON.stringify({ v: 2, name: fileName, items: ann.items, ts: Date.now() }));
+    localStorage.setItem(docKey, JSON.stringify({ v: 2, name: fileName, items: ann.items, form: ann.form || {}, ts: Date.now() }));
     setStatus('✓ Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   } catch (e) { setStatus('Autosave failed (browser storage full). Use Save & export → Annotations file.'); }
 }
@@ -1175,8 +1232,8 @@ async function openBytes(buf, name, key, category = null) {
   $('docCat').textContent = catName(category);
   document.body.classList.remove('home'); if (typeof updateLock === 'function') updateLock();
   document.title = name + ' · Marginalia';
-  undoStack = []; redoStack = []; ann = { items: [] };
-  try { const saved = JSON.parse(localStorage.getItem(docKey) || 'null'); if (saved && Array.isArray(saved.items)) ann.items = saved.items; } catch (_) {}
+  undoStack = []; redoStack = []; ann = { items: [], form: {} };
+  try { const saved = JSON.parse(localStorage.getItem(docKey) || 'null'); if (saved && Array.isArray(saved.items)) ann.items = saved.items; if (saved && saved.form) ann.form = saved.form; } catch (_) {}
   ann.items.forEach(it => { if (it.type === 'highlight') { it.type = 'markup'; it.style = 'highlight'; it.rects = [{ x: it.x, y: it.y, w: it.w, h: it.h }]; it.text = ''; } });
   nextId = ann.items.reduce((m, it) => Math.max(m, it.id || 0), 0) + 1;
   searchIndex = null; clearSearch(); $('searchInput').value = '';
@@ -1213,6 +1270,7 @@ async function buildPages() {
     pages.push(p);
     attachPointer(p); attachPointer(p, mcanvas); attachMarkup(p);
   }
+  await loadAllFields();
   fitWidth();
 }
 
@@ -1232,6 +1290,7 @@ function layout() {
     for (const c of [p.pdfCanvas, p.annCanvas]) { c.style.width = W + 'px'; c.style.height = H + 'px'; }
     p.annCanvas.width = Math.round(W * dpr()); p.annCanvas.height = Math.round(H * dpr());
     drawAnn(p); renderNotes(p); renderTexts(p); drawSearchHits(p);
+    if (p.fields) renderForm(p);
   }
   queueVisibleRender();
 }
@@ -1251,7 +1310,7 @@ async function renderPage(p) {
   if (p.rendering) { try { p.rendering.cancel(); } catch (_) {} }
   const vp = p.pg.getViewport({ scale: target * dpr() });
   const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-  const task = p.pg.render({ canvasContext: c.getContext('2d'), viewport: vp });
+  const task = p.pg.render({ canvasContext: c.getContext('2d'), viewport: vp, annotationMode: p.fields ? pdfjsLib.AnnotationMode.ENABLE_FORMS : pdfjsLib.AnnotationMode.ENABLE });
   p.rendering = task;
   try { await task.promise; } catch (e) { return; }
   p.rendering = null;
@@ -1361,7 +1420,7 @@ function polys(it) {
     }
   }
   if (it.type === 'stamp') return stampPolys(it.kind, it.x, it.y, it.s);
-  if (it.type === 'sig') return it.strokes.map(st => st.map(([u, v]) => [it.x + u * it.w, it.y + v * it.h]));
+  if (it.type === 'sig') return (it.strokes || []).map(st => st.map(([u, v]) => [it.x + u * it.w, it.y + v * it.h]));
   if (it.type === 'ink') return [it.points];
   return [];
 }
@@ -1433,6 +1492,8 @@ function drawItem(ctx, it) {
       if (it.style === 'highlight') { ctx.globalAlpha = 0.42; ctx.fillRect(r.x, r.y, r.w, r.h); }
       else { const l = markupLines(it, r); ctx.globalAlpha = 0.9; ctx.fillRect(l.x1, l.y - l.t / 2, l.x2 - l.x1, l.t); }
     }
+  } else if (it.type === 'sig' && it.img) {
+    const im = sigImage(it.img); if (im.complete && im.naturalWidth) ctx.drawImage(im, it.x, it.y, it.w, it.h);
   } else if (['ink', 'shape', 'stamp', 'sig'].includes(it.type)) {
     ctx.globalAlpha = it.opacity ?? 1; ctx.strokeStyle = it.color; ctx.lineWidth = strokeW(it);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -1454,7 +1515,7 @@ function attachPointer(p, c = p.annCanvas) {
     if (tool === 'note') { e.preventDefault(); addNote(p, [Math.min(pt[0], p.w - 6), pt[1]]); return; }
     if (tool === 'text') { e.preventDefault(); addText(p, pt); return; }
     if (tool === 'stamp') { e.preventDefault(); commitAdd({ type: 'stamp', page: p.num, kind: stampKind, x: pt[0], y: pt[1], s: size.stamp, color: color.stamp }); drawAnn(p); return; }
-    if (tool === 'sign') { e.preventDefault(); placeSignature(p, pt); return; }
+    if (tool === 'sign') { e.preventDefault(); placeFill(p, pt); return; }
     if (!['pen', 'marker', 'shape', 'eraser'].includes(tool)) return;
     c.setPointerCapture(e.pointerId); e.preventDefault();
     start = pt;
@@ -1781,10 +1842,12 @@ function restack(p) {
 function hl(id, on) { document.querySelectorAll(`.note[data-id="${id}"], .pin[data-id="${id}"]`).forEach(el => el.classList.toggle('hl', on)); }
 
 // ============ Text boxes ============
-function addText(p, [x, y]) {
-  const it = commitAdd({ type: 'text', page: p.num, x, y: y - size.text * 0.6, text: '', color: color.text, size: size.text });
+function addText(p, [x, y], o = {}) {
+  const sz = o.size || size.text;
+  const it = commitAdd({ type: 'text', page: p.num, x, y: y - sz * 0.6, text: o.text || '', color: o.color || color.text, size: sz });
   renderTexts(p);
-  p.pageEl.querySelector(`.tbox[data-id="${it.id}"]`)?.focus();
+  if (!o.text) p.pageEl.querySelector(`.tbox[data-id="${it.id}"]`)?.focus();
+  else drawAnn(p);
 }
 function renderTexts(p) {
   p.pageEl.querySelectorAll('.tbox').forEach(n => n.remove());
@@ -1807,16 +1870,53 @@ function renderTexts(p) {
   }
 }
 
-// ============ Signature ============
-const getSignature = () => { try { return JSON.parse(localStorage.getItem('pdfannot:signature') || 'null'); } catch (_) { return null; } };
-let sigStrokes = [], sigAfter = null;
-function openSigModal(after) {
-  sigAfter = after || null; sigStrokes = [];
-  $('sigModal').classList.add('open');
-  const c = $('sigPad'); const r = c.getBoundingClientRect();
-  c.width = r.width * dpr(); c.height = r.height * dpr();
-  drawSigPad();
+// ============ Fill & Sign: saved signatures, initials, details ============
+const SIG_KEY = 'pdfannot:sigs';
+function loadSigs() {
+  try {
+    let a = JSON.parse(localStorage.getItem(SIG_KEY) || 'null');
+    if (!Array.isArray(a)) {   // first run: bring over the single signature older versions saved
+      a = [];
+      const old = JSON.parse(localStorage.getItem('pdfannot:signature') || 'null');
+      if (old && old.strokes) a.push({ id: 's0', kind: 'sig', aspect: old.aspect, strokes: old.strokes });
+      localStorage.setItem(SIG_KEY, JSON.stringify(a));
+    }
+    return a;
+  } catch (_) { return []; }
 }
+const saveSigs = (a) => { try { localStorage.setItem(SIG_KEY, JSON.stringify(a)); return true; } catch (_) { toast('Browser storage is full: could not save'); return false; } };
+let activeSig = localStorage.getItem('pdfannot:sigActive');
+const currentSig = () => { const a = loadSigs(); return a.find(s => s.id === activeSig) || a.find(s => s.kind === 'sig') || a[0] || null; };
+const getSignature = currentSig;
+let fillMode = loadSigs().length ? 'sig' : 'text';
+const today = () => new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' });
+const _sigImgs = new Map();
+function sigImage(src) {
+  let im = _sigImgs.get(src);
+  if (!im) { im = new Image(); im.onload = () => pages.forEach(p => drawAnn(p)); im.src = src; _sigImgs.set(src, im); }
+  return im;
+}
+
+// ---- signature / initials dialog: draw or type ----
+let sigStrokes = [], sigAfter = null, sigKind = 'sig', sigTab = 'draw';
+const SIG_FONT = '"Snell Roundhand","Segoe Script","Brush Script MT","Lucida Handwriting","Apple Chancery","URW Chancery L",cursive';
+function openSigModal(kind = 'sig', after = null) {
+  if (typeof kind === 'function') { after = kind; kind = 'sig'; }
+  sigKind = kind; sigAfter = after; sigStrokes = [];
+  $('sigTitle').textContent = kind === 'initials' ? 'Add your initials' : 'Add your signature';
+  $('sigType').value = ''; $('sigType').placeholder = kind === 'initials' ? 'Type your initials' : 'Type your full name';
+  $('sigModal').classList.add('open');
+  setSigTab('draw');
+}
+function setSigTab(t) {
+  sigTab = t;
+  $('sigTabDraw').classList.toggle('on', t === 'draw'); $('sigTabType').classList.toggle('on', t === 'type');
+  $('sigDrawBox').style.display = t === 'draw' ? '' : 'none'; $('sigTypeBox').style.display = t === 'type' ? '' : 'none';
+  if (t === 'draw') { const c = $('sigPad'), r = c.getBoundingClientRect(); c.width = r.width * dpr(); c.height = r.height * dpr(); drawSigPad(); }
+  else { drawTypedPreview(); setTimeout(() => $('sigType').focus(), 0); }
+}
+$('sigTabDraw').onclick = () => setSigTab('draw');
+$('sigTabType').onclick = () => setSigTab('type');
 function drawSigPad() {
   const c = $('sigPad'), ctx = c.getContext('2d');
   ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0); ctx.clearRect(0, 0, c.width, c.height);
@@ -1825,27 +1925,255 @@ function drawSigPad() {
 }
 (() => {
   const c = $('sigPad'); let cur = null;
+  c.style.touchAction = 'none';
   const pt = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); cur = [pt(e)]; sigStrokes.push(cur); drawSigPad(); });
   c.addEventListener('pointermove', (e) => { if (!cur) return; for (const ev of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) cur.push(pt(ev)); drawSigPad(); });
   const up = () => { cur = null; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
 })();
-$('sigClear').onclick = () => { sigStrokes = []; drawSigPad(); };
-$('sigCancel').onclick = () => { $('sigModal').classList.remove('open'); if (tool === 'sign' && !getSignature()) setTool('select'); };
+// Typed signature: render the name in a handwriting font, crop to the ink, keep it as a picture.
+function typedSigCanvas(text) {
+  const fs = 110, c = document.createElement('canvas'), ctx = c.getContext('2d');
+  ctx.font = `italic ${fs}px ${SIG_FONT}`;
+  c.width = Math.ceil(ctx.measureText(text).width + fs * 1.2); c.height = Math.ceil(fs * 2);
+  ctx.font = `italic ${fs}px ${SIG_FONT}`; ctx.fillStyle = color.sign || '#1d3f8a'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, fs * 0.6, fs);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const pad = 6, o = document.createElement('canvas');
+  o.width = x1 - x0 + 1 + pad * 2; o.height = y1 - y0 + 1 + pad * 2;
+  o.getContext('2d').drawImage(c, x0 - pad, y0 - pad, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+function drawTypedPreview() {
+  const pv = $('sigPreview'), r = pv.getBoundingClientRect(); pv.width = r.width * dpr(); pv.height = r.height * dpr();
+  const ctx = pv.getContext('2d'); ctx.clearRect(0, 0, pv.width, pv.height);
+  const t = $('sigType').value.trim(); if (!t) return;
+  const c = typedSigCanvas(t); if (!c) return;
+  const k = Math.min((pv.width * 0.9) / c.width, (pv.height * 0.8) / c.height);
+  ctx.drawImage(c, (pv.width - c.width * k) / 2, (pv.height - c.height * k) / 2, c.width * k, c.height * k);
+}
+$('sigType').oninput = drawTypedPreview;
+$('sigType').onkeydown = (e) => { if (e.key === 'Enter') $('sigSave').click(); };
+$('sigClear').onclick = () => { if (sigTab === 'draw') { sigStrokes = []; drawSigPad(); } else { $('sigType').value = ''; drawTypedPreview(); } };
+$('sigCancel').onclick = () => { $('sigModal').classList.remove('open'); sigAfter = null; };
 $('sigSave').onclick = () => {
-  const pts = sigStrokes.flat(); if (pts.length < 3) { toast('Draw your signature first'); return; }
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...ys) - y0);
-  const sig = { aspect: h / w, strokes: sigStrokes.map(s => s.map(([x, y]) => [+((x - x0) / w).toFixed(4), +((y - y0) / h).toFixed(4)])) };
-  localStorage.setItem('pdfannot:signature', JSON.stringify(sig));
-  $('sigModal').classList.remove('open'); toast('Signature saved. Click the page to place it.');
-  const a = sigAfter; sigAfter = null; if (a) a();
+  let sg;
+  if (sigTab === 'type') {
+    const t = $('sigType').value.trim(); if (!t) { toast('Type your name first'); return; }
+    const c = typedSigCanvas(t); if (!c) return;
+    sg = { kind: sigKind, img: c.toDataURL('image/png'), aspect: c.height / c.width, label: t };
+  } else {
+    const pts = sigStrokes.flat(); if (pts.length < 3) { toast('Draw your ' + (sigKind === 'initials' ? 'initials' : 'signature') + ' first'); return; }
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...ys) - y0);
+    sg = { kind: sigKind, aspect: h / w, strokes: sigStrokes.map(s => s.map(([x, y]) => [+((x - x0) / w).toFixed(4), +((y - y0) / h).toFixed(4)])) };
+  }
+  sg.id = 's' + Date.now().toString(36);
+  const a = loadSigs(); a.push(sg); if (!saveSigs(a)) return;
+  activeSig = sg.id; try { localStorage.setItem('pdfannot:sigActive', sg.id); } catch (_) {}
+  fillMode = 'sig';
+  $('sigModal').classList.remove('open');
+  toast((sigKind === 'initials' ? 'Initials' : 'Signature') + ' saved. Tap the page where it should go.');
+  if (tool !== 'sign') setTool('sign'); else buildOpts();
+  const af = sigAfter; sigAfter = null; if (af) af();
 };
-function placeSignature(p, [x, y]) {
-  const sig = getSignature(); if (!sig) { openSigModal(); return; }
-  const w = size.sign, h = w * sig.aspect;
-  commitAdd({ type: 'sig', page: p.num, x: x - w / 2, y: y - h / 2, w, h, strokes: sig.strokes, color: color.sign });
-  drawAnn(p);
+function placeSig(p, [x, y], sg) {
+  const w = sg.kind === 'initials' ? size.sign * 0.4 : size.sign, h = w * sg.aspect;
+  const it = { type: 'sig', page: p.num, x: x - w / 2, y: y - h * 0.8, w, h, color: color.sign };   // sits on the line you tap
+  if (sg.img) it.img = sg.img; else it.strokes = sg.strokes;
+  commitAdd(it); drawAnn(p);
+}
+function placeSignature(p, pt) { const sg = currentSig(); if (!sg) { openSigModal('sig', () => placeSignature(p, pt)); return; } placeSig(p, pt, sg); }
+
+// ---- saved details (name, email, …) ----
+const DEF_DETAILS = [{ label: 'Full name', value: '' }, { label: 'Email', value: '' }, { label: 'Phone', value: '' }, { label: 'Address', value: '' }];
+function loadDetails() {
+  try { const a = JSON.parse(localStorage.getItem('pdfannot:details') || 'null'); if (Array.isArray(a)) return a; } catch (_) {}
+  return DEF_DETAILS.map(d => ({ ...d }));
+}
+function addDetRow(d) {
+  const rows = $('detRows');
+  const l = document.createElement('input'); l.className = 'txt dl'; l.placeholder = 'Label, e.g. Date of birth'; l.value = d.label || '';
+  const v = document.createElement('input'); v.className = 'txt dv'; v.placeholder = 'What to fill in'; v.value = d.value || '';
+  const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove'; x.onclick = () => { l.remove(); v.remove(); x.remove(); };
+  rows.append(l, v, x);
+}
+function openDetails() {
+  $('detRows').innerHTML = '';
+  loadDetails().forEach(addDetRow);
+  if (!$('detRows').children.length) addDetRow({});
+  $('detModal').classList.add('open');
+  setTimeout(() => $('detRows').querySelector('.dv')?.focus(), 0);
+}
+$('detAdd').onclick = () => { addDetRow({}); $('detRows').lastElementChild.previousElementSibling.previousElementSibling.focus(); };
+$('detCancel').onclick = () => $('detModal').classList.remove('open');
+$('detSave').onclick = () => {
+  const ls = [...$('detRows').querySelectorAll('.dl')], out = [];
+  ls.forEach(l => { const v = l.nextElementSibling; if (l.value.trim() || v.value.trim()) out.push({ label: l.value.trim() || 'Detail', value: v.value }); });
+  try { localStorage.setItem('pdfannot:details', JSON.stringify(out)); } catch (_) {}
+  $('detModal').classList.remove('open'); toast('Details saved in this browser'); if (tool === 'sign') buildOpts();
+};
+
+// ---- the Fill & Sign toolbar ----
+function buildFillBar(box) {
+  const add = (el) => { box.appendChild(el); return el; };
+  const sep = () => { const s = document.createElement('div'); s.className = 'sep'; add(s); };
+  const chip = (html, mode, title, extra) => {
+    const b = document.createElement('button'); b.className = 'fchip' + (fillMode === mode ? ' active' : ''); b.innerHTML = html; b.title = title;
+    b.onclick = extra || (() => { fillMode = mode; buildOpts(); }); return add(b);
+  };
+  const sigs = loadSigs(), cur = currentSig();
+  for (const sg of sigs) {
+    const t = document.createElement('div'); t.className = 'sigthumb' + (fillMode === 'sig' && cur && sg.id === cur.id ? ' active' : '');
+    t.title = (sg.kind === 'initials' ? 'Initials' : 'Signature') + ': tap, then tap the page';
+    if (sg.img) { const im = document.createElement('img'); im.src = sg.img; t.appendChild(im); }
+    else {
+      const c = document.createElement('canvas'), H = 26, W = Math.max(30, Math.min(110, H / Math.max(0.15, sg.aspect)));
+      c.width = W * dpr(); c.height = H * dpr(); c.style.width = W + 'px'; c.style.height = H + 'px';
+      const ctx = c.getContext('2d'); ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+      ctx.strokeStyle = color.sign; ctx.lineWidth = 1.3; ctx.lineCap = ctx.lineJoin = 'round';
+      const w = Math.min(W - 4, (H - 4) / sg.aspect), h = w * sg.aspect, ox = (W - w) / 2, oy = (H - h) / 2;
+      sg.strokes.forEach(st => strokePoly(ctx, st.map(([u, v]) => [ox + u * w, oy + v * h]), true));
+      t.appendChild(c);
+    }
+    if (sg.kind === 'initials') { const g = document.createElement('span'); g.className = 'tag'; g.textContent = 'INITIALS'; t.appendChild(g); }
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'Delete this saved ' + (sg.kind === 'initials' ? 'initials' : 'signature');
+    x.onclick = (e) => { e.stopPropagation(); if (!confirm('Delete this saved ' + (sg.kind === 'initials' ? 'initials' : 'signature') + '? Ones already on your PDFs stay.')) return; saveSigs(loadSigs().filter(s => s.id !== sg.id)); if (activeSig === sg.id) activeSig = null; buildOpts(); };
+    t.appendChild(x);
+    t.onclick = () => { activeSig = sg.id; try { localStorage.setItem('pdfannot:sigActive', sg.id); } catch (_) {} fillMode = 'sig'; buildOpts(); };
+    add(t);
+  }
+  if (!sigs.some(s => s.kind === 'sig')) chip('＋ Signature', '', 'Draw or type your signature once; it is saved for next time', () => openSigModal('sig')).classList.add('ghost');
+  if (!sigs.some(s => s.kind === 'initials')) chip('＋ Initials', '', 'Save your initials too', () => openSigModal('initials')).classList.add('ghost');
+  if (sigs.some(s => s.kind === 'sig') && sigs.some(s => s.kind === 'initials')) chip('＋', '', 'Add another signature', () => openSigModal('sig')).classList.add('ghost');
+  sep();
+  chip('Aa Text', 'text', 'Tap a line on the form and type');
+  chip('✓', 'check', 'Tick a box');
+  chip('✗', 'cross', 'Cross a box');
+  chip('📅 Date', 'date', "Today's date: " + today());
+  loadDetails().forEach((d, i) => { if ((d.value || '').trim()) chip(esc(d.label), 'd:' + i, d.value); });
+  chip('👤 My details', '', 'Save your name, email, address… to drop into forms', openDetails).classList.add('ghost');
+  sep();
+  INK.forEach(c => {
+    const b = document.createElement('button'); b.className = 'swatch' + (color.sign === c ? ' active' : ''); b.style.background = c; b.title = COLOR_NAMES[c] || c;
+    b.onclick = () => { color.sign = c; savePrefs(); buildOpts(); }; add(b);
+  });
+  const isSig = fillMode === 'sig', key = isSig ? 'sign' : 'fill', cfg = TOOLS[key];
+  const l = document.createElement('span'); l.className = 'lbl'; l.textContent = isSig ? 'Size' : 'Text size'; add(l);
+  const r = document.createElement('input'); r.type = 'range'; [r.min, r.max] = cfg.size; r.value = size[key]; r.style.flex = 'none'; r.style.width = '80px';
+  r.oninput = () => { size[key] = +r.value; }; add(r);
+}
+function placeFill(p, pt) {
+  if (fillMode === 'sig') { placeSignature(p, pt); return; }
+  if (fillMode === 'check' || fillMode === 'cross') {
+    commitAdd({ type: 'stamp', page: p.num, kind: fillMode, x: pt[0], y: pt[1], s: Math.round(size.fill * 1.3), color: color.sign }); drawAnn(p); return;
+  }
+  let text = '';
+  if (fillMode === 'date') text = today();
+  else if (fillMode.startsWith('d:')) text = (loadDetails()[+fillMode.slice(2)] || {}).value || '';
+  addText(p, [pt[0], pt[1] - size.fill * 0.45], { text, size: size.fill, color: color.sign });   // text sits on the line you tap
+}
+
+// ============ Fillable PDF forms (AcroForm) ============
+const choiceDisplay = {};
+let formFieldCount = 0;
+async function loadAllFields() {
+  const names = new Set();
+  await Promise.all(pages.map(async (p) => {
+    p.fields = null; p.vp1 = p.pg.getViewport({ scale: 1 });
+    let anns = []; try { anns = await p.pg.getAnnotations({ intent: 'display' }); } catch (_) { return; }
+    const ws = anns.filter(a => a.annotationType === 20 && a.fieldName && !a.hidden &&
+      (a.fieldType === 'Tx' || a.fieldType === 'Ch' || (a.fieldType === 'Btn' && (a.checkBox || a.radioButton))));
+    if (!ws.length) return;
+    p.fields = ws; ws.forEach(a => names.add(a.fieldName));
+    for (const a of ws) if (a.fieldType === 'Ch') choiceDisplay[a.fieldName] = Object.fromEntries((a.options || []).map(o => [o.exportValue, o.displayValue]));
+    const fl = document.createElement('div'); fl.className = 'formLayer'; p.pageEl.appendChild(fl); p.formEl = fl;
+  }));
+  formFieldCount = names.size;
+  $('exportFlat').style.display = names.size ? '' : 'none';
+  if (names.size) setTimeout(() => toast(`This PDF has ${names.size} fillable field${names.size === 1 ? '' : 's'}. Tap a box to type in it.`), 900);
+}
+function fieldVal(a) {
+  const fv = ann.form || {}, n = a.fieldName, has = Object.prototype.hasOwnProperty.call(fv, n);
+  if (a.checkBox) return has ? !!fv[n] : !!a.fieldValue && a.fieldValue !== 'Off';
+  if (a.radioButton) return has ? fv[n] === a.buttonValue : a.fieldValue === a.buttonValue;
+  const v = has ? fv[n] : a.fieldValue;
+  return Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+}
+function renderForm(p) {
+  const fl = p.formEl; if (!fl) return;
+  const focused = fl.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  fl.innerHTML = '';
+  p.fields.forEach((a, i) => {
+    const r = pdfjsLib.Util.normalizeRect(p.vp1.convertToViewportRectangle(a.rect));
+    const x = r[0] * scale, y = r[1] * scale, w = (r[2] - r[0]) * scale, h = (r[3] - r[1]) * scale;
+    let el;
+    if (a.fieldType === 'Tx') {
+      el = document.createElement(a.multiLine ? 'textarea' : 'input'); if (!a.multiLine) el.type = 'text';
+      el.value = fieldVal(a); if (a.maxLen) el.maxLength = a.maxLen;
+      const H0 = r[3] - r[1], da = a.defaultAppearanceData?.fontSize, auto = a.multiLine ? Math.min(10, H0 * 0.66) : Math.min(12, H0 * 0.66);
+      const fs0 = da > 0 && da <= (a.multiLine ? 24 : H0 * 0.95) ? da : auto;
+      el.style.fontSize = Math.max(6, fs0 * scale) + 'px';
+      el.style.textAlign = ['left', 'center', 'right'][a.textAlignment || 0] || 'left';
+      el.oninput = () => setFV(a.fieldName, el.value, el);
+    } else if (a.checkBox || a.radioButton) {
+      el = document.createElement('input'); el.type = a.checkBox ? 'checkbox' : 'radio';
+      if (a.radioButton) { el.name = 'rf_' + a.fieldName; el.value = a.buttonValue; }
+      el.checked = fieldVal(a);
+      el.onchange = () => setFV(a.fieldName, a.checkBox ? el.checked : a.buttonValue, el);
+    } else {
+      el = document.createElement('select');
+      const val = fieldVal(a), opts = a.options || [];
+      if (!opts.some(o => o.exportValue === val)) el.appendChild(new Option(val || '', val || ''));
+      opts.forEach(o => el.appendChild(new Option(o.displayValue, o.exportValue)));
+      el.value = val; el.style.fontSize = Math.max(6, Math.min(12, (r[3] - r[1]) * 0.66) * scale) + 'px';
+      el.onchange = () => setFV(a.fieldName, el.value, el);
+    }
+    el.className = 'ff'; el.dataset.name = a.fieldName; el.dataset.key = i;
+    el.title = a.alternativeText || a.fieldName;
+    if (a.readOnly) el.disabled = true;
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    fl.appendChild(el);
+  });
+  if (focused !== null) fl.querySelector(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+}
+function setFV(name, v, src) {
+  ann.form = ann.form || {}; ann.form[name] = v;
+  document.querySelectorAll('.formLayer .ff').forEach(el => {
+    if (el === src || el.dataset.name !== name) return;
+    if (el.type === 'checkbox') el.checked = !!v; else if (el.type === 'radio') el.checked = el.value === v; else el.value = v;
+  });
+  clearTimeout(saveTimer); saveTimer = setTimeout(persist, 500);
+}
+// Write the answers into the PDF's own form fields (they stay fillable unless the user picks "locked").
+function fillPdfForm(doc, font) {
+  const fv = ann.form || {}, names = Object.keys(fv); if (!names.length) return false;
+  let form; try { form = doc.getForm(); } catch (_) { return false; }
+  const L = PDFLib; let n = 0;
+  for (const name of names) {
+    let f; try { f = form.getField(name); } catch (_) { continue; }
+    const v = fv[name];
+    try {
+      if (f instanceof L.PDFTextField) {
+        // Match what the screen shows: keep the form's own text size unless it is missing or absurd for the box.
+        const da = f.acroField.getDefaultAppearance() || '', m = da.match(/([\d.]+)\s+Tf/), sz = m ? +m[1] : 0;
+        const H = f.acroField.getWidgets()[0]?.getRectangle().height || 20, ml = f.isMultiline();
+        if (!(sz > 0 && sz <= (ml ? 24 : H * 0.95))) f.setFontSize(ml ? Math.min(10, H * 0.66) : Math.min(12, H * 0.66));
+        f.setText(v ? String(v).split('\n').map(l => winAnsiSafe(font, l)).join('\n') : '');
+      }
+      else if (f instanceof L.PDFCheckBox) v ? f.check() : f.uncheck();
+      else if (f instanceof L.PDFRadioGroup) { if (v) { const opts = f.getOptions(); f.select(opts.includes(v) ? v : /^\d+$/.test(v) && opts[+v] != null ? opts[+v] : v); } }
+      else if (f instanceof L.PDFDropdown || f instanceof L.PDFOptionList) {
+        if (v) { const opts = f.getOptions(), pick = opts.includes(v) ? v : (choiceDisplay[name] || {})[v]; if (pick != null && opts.includes(pick)) f.select(pick); }
+      }
+      n++;
+    } catch (e) { console.warn('form field', name, e); }
+  }
+  try { form.updateFieldAppearances(font); } catch (e) { console.warn('appearances', e); }
+  return n > 0;
 }
 
 // ============ Sidebar ============
@@ -2023,14 +2351,14 @@ function download(blob, name) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const baseName = () => fileName.replace(/\.pdf$/i, '') || 'document';
-$('exportJson').onclick = () => download(new Blob([JSON.stringify({ v: 2, file: fileName, items: ann.items }, null, 1)], { type: 'application/json' }), baseName() + '.annotations.json');
+$('exportJson').onclick = () => download(new Blob([JSON.stringify({ v: 2, file: fileName, items: ann.items, form: ann.form || {} }, null, 1)], { type: 'application/json' }), baseName() + '.annotations.json');
 $('jsonInput').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; menu.classList.remove('open');
   if (!f || !pdfDoc) return;
   try {
     const data = JSON.parse(await f.text());
     if (!Array.isArray(data.items)) throw new Error('not an annotations file');
-    pushUndo(); ann.items = data.items;
+    pushUndo(); ann.items = data.items; if (data.form) { ann.form = data.form; pages.forEach(p => p.fields && renderForm(p)); }
     nextId = ann.items.reduce((m, it) => Math.max(m, it.id || 0), 0) + 1;
     afterChange(true); toast(`Loaded ${ann.items.length} annotations`);
   } catch (err) { toast('Could not load: ' + err.message); }
@@ -2079,8 +2407,9 @@ function wrap(font, text, fs, maxW) {
   }
   return lines;
 }
-async function exportPdf() {
+async function exportPdf(opts = {}) {
   if (!pdfDoc) return;
+  if (opts instanceof Event) opts = {};
   document.activeElement?.blur?.();
   setStatus('Building PDF…');
   try {
@@ -2128,6 +2457,10 @@ async function exportPdf() {
               page.drawLine({ start: { x: s[0], y: s[1] }, end: { x: e[0], y: e[1] }, thickness: l.t, color: hexToRgb(it.color), opacity: 0.9 });
             }
           }
+        } else if (it.type === 'sig' && it.img) {
+          const png = await doc.embedPng(it.img);
+          const [ix, iy] = map(it.x, it.y + it.h);
+          page.drawImage(png, { x: ix, y: iy, width: it.w, height: it.h, rotate: degrees(rot) });
         } else if (['ink', 'shape', 'stamp', 'sig'].includes(it.type)) {
           for (const pts of polys(it)) drawPoly(pts, it.color, strokeW(it), it.opacity ?? 1);
         } else if (it.type === 'text' && it.text.trim()) {
@@ -2167,11 +2500,20 @@ async function exportPdf() {
         lines.forEach(ln => { sp.drawText(ln, { x: 56, y, size: 10, font }); y -= 13; }); y -= 8;
       }
     }
-    download(new Blob([await doc.save()], { type: 'application/pdf' }), baseName() + ' (annotated).pdf');
-    setStatus('✓ Annotated PDF saved');
+    const filled = fillPdfForm(doc, font);
+    let out = doc;
+    if (opts.flatten) {
+      try { doc.getForm().flatten(); } catch (e) { console.warn('flatten', e); }
+      out = await PDFDocument.create();   // copy pages into a fresh file so no orphaned form objects are left behind
+      (await out.copyPages(doc, doc.getPageIndices())).forEach(pg => out.addPage(pg));
+    }
+    const suffix = opts.flatten ? ' (filled)' : filled ? ' (filled + annotated)' : ' (annotated)';
+    download(new Blob([await out.save({ updateFieldsAppearances: false })], { type: 'application/pdf' }), baseName() + suffix + '.pdf');
+    setStatus(opts.flatten ? '✓ Filled PDF saved' : '✓ Annotated PDF saved');
   } catch (err) { console.error(err); setStatus(''); toast('Export failed: ' + err.message); }
 }
-$('exportPdf').onclick = exportPdf;
+$('exportPdf').onclick = () => exportPdf();
+$('exportFlat').onclick = () => exportPdf({ flatten: true });
 
 
 
@@ -2299,8 +2641,8 @@ const fingerShouldScroll = (e) => penMode && e.pointerType === 'touch' && DRAG_T
 // Pencil too and would scroll (and cancel the stroke). Stop the browser's default for stylus touches only.
 const stopStylusScroll = (e) => {
   if (!e.target.closest) return;
-  if (document.body.classList.contains('locked') && e.target.closest('#pages') && !e.target.closest('textarea, input, button')) { e.preventDefault(); return; }
-  if (!e.target.closest('.page, .margin')) return;
+  if (document.body.classList.contains('locked') && e.target.closest('#pages') && !e.target.closest('textarea, input, button, select')) { e.preventDefault(); return; }
+  if (!e.target.closest('.page, .margin') || e.target.closest('textarea, input, select, button')) return;
   if (!DRAG_TOOLS.includes(tool) && !['note', 'text', 'stamp', 'sign'].includes(tool)) return;
   for (const t of e.changedTouches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
 };
@@ -2375,7 +2717,8 @@ const TOURS = {
     { sel: '#favTools', title: 'Your two main tools', text: 'Highlight: press on a word and drag, just like selecting text. Note: click anywhere on the page to pin a note in the margin.' },
     { sel: '#dock', title: 'The quick dock', text: 'Always at the bottom of the screen: switch highlight colours, add a note, or undo, without reaching for the toolbar.' },
     { sel: '.page-row .margin', title: 'Notes live in the margin', text: 'Each note gets a numbered pin on the page. Tip: after you highlight something, click “📝 Add note” right next to it.', pad: -4 },
-    { sel: '#tools', title: 'More tools', text: 'Underline, strike through, marker, pen, shapes, stamps, text and your signature, plus an eraser. Every tool has a one-letter shortcut.' },
+    { sel: '#tools', title: 'More tools', text: 'Underline, strike through, marker, pen, shapes, stamps and text, plus an eraser. Every tool has a one-letter shortcut.' },
+    { sel: '[data-tool="sign"]', title: 'Fill & Sign forms', text: 'Type into form boxes, tick boxes, add today\'s date, and drop in your saved signature, initials or details (name, email, address). Save them once and reuse them on any PDF.' },
     { sel: '#sidebar .tabs', title: 'Find your way around', text: 'Page thumbnails, a list of every mark you\'ve made (click one to jump to it), and search inside the PDF.' },
     { sel: '#exportBtn', title: 'Save and share', text: 'Your marks save automatically. Download the PDF with everything drawn in, or a summary of your notes as Markdown or CSV.' },
     { sel: '#libBtn', title: 'Back to your library', text: 'Click here when you\'re done. Help and this tour are always under ⚙️ Settings. Happy reading!' },
@@ -2437,7 +2780,7 @@ function renderTour() {
 const KEYMAP = { v: 'select', h: 'highlight', u: 'underline', s: 'strike', m: 'marker', p: 'pen', r: 'shape', k: 'stamp', t: 'text', n: 'note', g: 'sign', e: 'eraser' };
 const KEYS_HELP = [
   ['Select / pan', 'V'], ['Highlight', 'H'], ['Underline', 'U'], ['Strikethrough', 'S'], ['Marker', 'M'], ['Pen', 'P'],
-  ['Shapes', 'R'], ['Stamp', 'K'], ['Text', 'T'], ['Margin note', 'N'], ['Signature', 'G'], ['Eraser', 'E'],
+  ['Shapes', 'R'], ['Stamp', 'K'], ['Text', 'T'], ['Margin note', 'N'], ['Fill & Sign', 'G'], ['Eraser', 'E'],
   ['Undo', 'Ctrl Z'], ['Redo', 'Ctrl Shift Z'], ['Search', 'Ctrl F'], ['Save annotated PDF', 'Ctrl S'],
   ['Open PDF', 'Ctrl O'], ['Zoom in / out', 'Ctrl + / −'], ['Fit width', '0'], ['Toggle sidebar', '\\'],
   ['Next / previous page', '] / ['], ['Dark mode on / off', 'D'], ['Straight lines, squares', 'Shift + drag'], ['Close dialog / stop typing', 'Esc'],
@@ -2449,7 +2792,7 @@ $('tourLink').onclick = (e) => { e.preventDefault(); startTour('home'); }; $('he
 document.querySelectorAll('.modal').forEach(m => m.addEventListener('pointerdown', (e) => { if (e.target === m) { if (m.id === 'sigModal') $('sigCancel').click(); else closeModal(m); } }));
 window.addEventListener('keydown', (e) => {
   if (tourState) { if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight' || e.key === 'Enter') tourGo(1); else if (e.key === 'ArrowLeft') tourGo(-1); e.preventDefault(); return; }
-  const typing = e.target.matches('textarea, input[type=text], input[type=search]');
+  const typing = e.target.matches('textarea, select, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])');
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     const open = document.querySelector('.modal.open'); if (open) { closeModal(open); return; }
